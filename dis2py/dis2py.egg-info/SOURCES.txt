@@ -1,0 +1,17 @@
+README.md
+__init__.py
+_flow.py
+_input.py
+_marshal311.py
+_stack.py
+pyproject.toml
+./__init__.py
+./_flow.py
+./_input.py
+./_marshal311.py
+./_stack.py
+dis2py.egg-info/PKG-INFO
+dis2py.egg-info/SOURCES.txt
+dis2py.egg-info/dependency_links.txt
+dis2py.egg-info/top_level.txt
+tests/test_dis2py.py

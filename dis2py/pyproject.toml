@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=61", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dis2py"
+version = "0.1.0"
+description = "Translate CPython disassembly into readable Python pseudocode."
+readme = "README.md"
+requires-python = ">=3.10"
+
+[tool.setuptools]
+packages = ["dis2py"]
+package-dir = {dis2py = "."}
