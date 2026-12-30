@@ -78,6 +78,12 @@ class Translator:
                         raise TranslationError("gestionnaire d'exception non pris en charge")
                     lines.append("# Gestionnaire d'exception final non traduit.")
                     break
+                if (op.name == "LOAD_CONST" and op.value.startswith("<code object ")
+                        and i + 2 < end and self.ops[i + 1].name == "MAKE_FUNCTION"
+                        and self.ops[i + 2].name in STORES):
+                    # Le corps est restitué séparément sous forme de def.
+                    i += 3
+                    continue
                 if (op.name == "IMPORT_NAME" and i + 1 < end
                         and self.ops[i + 1].name in STORES
                         and self.ops[i + 1].value == op.value and op.value.isidentifier()

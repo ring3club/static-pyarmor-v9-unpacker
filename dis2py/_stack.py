@@ -72,7 +72,7 @@ class Stack(list[ast.expr]):
 
     def take(self, n: int) -> list[ast.expr]:
         if n > len(self):
-            raise TranslationError("pile incomplète")
+            raise TranslationError("missing stack")
         start = len(self) - n
         result = self[start:]
         del self[start:]
@@ -87,6 +87,8 @@ class Stack(list[ast.expr]):
         if name in _IGNORE:
             return None
         if name in {"LOAD_CONST", "RETURN_CONST", "LOAD_SMALL_INT"}:
+            if name == "LOAD_CONST" and n == 3 and value[:2] in {"b'", 'b"'}:
+                return None  # Blobs chiffrés PyArmor : sans intérêt pour la restitution.
             if name == "LOAD_SMALL_INT":
                 value = str(n)
             if not value:

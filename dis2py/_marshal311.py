@@ -29,6 +29,16 @@ class Code:
     names: tuple[str, ...]
     localsplus: tuple[str, ...]
     qualname: str
+    argcount: int = 0
+    kwonlycount: int = 0
+    posonlycount: int = 0
+
+    def signature(self) -> tuple[str, ...]:
+        """Noms des paramètres, en ignorant les locaux ajoutés par PyArmor."""
+        positional = self.localsplus[:self.posonlycount + self.argcount]
+        keyword = self.localsplus[self.posonlycount + self.argcount:
+                                  self.posonlycount + self.argcount + self.kwonlycount]
+        return tuple(n for n in (*positional, *keyword) if not n.startswith("*"))
 
     def operand(self, name: str, index: int, default: str) -> str:
         try:
@@ -109,7 +119,7 @@ class _Reader:
         return value
 
     def code(self, depth):
-        self.read(16)  # Nombres d'arguments et taille de pile.
+        argcount, kwonlycount, posonlycount, stacksize = (self.integer() for _ in range(4))
         flags = self.integer()
         data, constants, names, localsplus, kinds, filename, name, qualname = (
             self.item(depth) for _ in range(8)
@@ -124,7 +134,8 @@ class _Reader:
                 and isinstance(localsplus, tuple) and len(kinds) == len(localsplus)
                 and all(isinstance(x, str) for x in (filename, name, qualname, *names, *localsplus))):
             raise ValueError("Champs d'objet code marshal invalides.")
-        return Code(data, constants, names, localsplus, qualname)
+        return Code(data, constants, names, localsplus, qualname,
+                    argcount, kwonlycount, posonlycount)
 
 
 def read_codes(data: bytes | bytearray):

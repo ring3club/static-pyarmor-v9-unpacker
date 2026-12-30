@@ -47,6 +47,58 @@ def _symbolic_name(name: str, arg: int) -> str:
     return ""
 
 
+_PYARMOR_CALL = re.compile(r"\'?__pyarmor_(?:enter|exit)_\d+__\'?$")
+
+
+def _strip_pyarmor(ops: list[Op]) -> list[Op]:
+    """Retire les appels __pyarmor_enter__/__pyarmor_exit__ insérés par PyArmor.
+
+    Chaque instrumentation suit la forme ::
+
+        PUSH_NULL LOAD_CONST '__pyarmor_enter_N__' LOAD_CONST b'...'
+        BUILD_TUPLE 1 CALL_FUNCTION_EX 0 [NOP...] POP_TOP
+
+    Le résultat de l'appel est toujours déballagé par POP_TOP, donc la séquence
+    entière peut disparaître sans affecter la pile symbolique.
+    """
+    result = list(ops)
+    i = 0
+    while i < len(result):
+        if result[i].name != "LOAD_CONST" or not _PYARMOR_CALL.match(result[i].value):
+            i += 1
+            continue
+        start = i - 1 if i and result[i - 1].name == "PUSH_NULL" else i
+        # Les NOP insérés par PyArmor parsèment les opérandes de l'appel.
+        j = i + 1
+        while j < len(result):
+            name = result[j].name
+            if name in {"LOAD_CONST", "BUILD_TUPLE", "CALL_FUNCTION_EX", "NOP"}:
+                j += 1
+                continue
+            break
+        if j >= len(result) or result[j].name != "POP_TOP":
+            i += 1
+            continue
+        del result[start:j + 1]
+        i = start
+    return _strip_finally(result)
+
+
+def _strip_finally(ops: list[Op]) -> list[Op]:
+    """Retire le try/finally de PyArmor qui appelle __pyarmor_exit__ à la sortie.
+
+    PyArmor encapsule chaque corps dans un gestionnaire final dont seule la
+    notification interestellaire dépend. Un POP_EXCEPT le distingue d'un vrai
+    gestionnaire d'exception source.
+    """
+    if not any(op.name == "PUSH_EXC_INFO" for op in ops):
+        return ops
+    if not any(op.name == "POP_EXCEPT" for op in ops):
+        return ops
+    start = next(i for i, op in enumerate(ops) if op.name == "PUSH_EXC_INFO")
+    return ops[:start]
+
+
 def _read_text(text: str, metadata: Code | None = None):
     title, ops = "", []
     exceptions = False
@@ -103,7 +155,8 @@ def _read_bytes(data: bytes | bytearray, metadata: Code | None = None):
     except (IndexError, KeyError) as exc:
         raise ValueError("Bytecode CPython invalide.") from exc
     for _, ops in _read_text(output.getvalue(), metadata):
-        yield metadata.qualname if metadata else "", ops
+        signature = metadata.signature() if metadata is not None else ()
+        yield metadata.qualname if metadata else "", _strip_pyarmor(ops), signature
 
 
 def sections(source: Source):
@@ -117,7 +170,7 @@ def sections(source: Source):
             yield from _read_bytes(source)
         return
     if isinstance(source, str):
-        yield from _read_text(source)
+        yield from ((title, _strip_pyarmor(ops), ()) for title, ops in _read_text(source))
         return
     if isinstance(source, (FunctionType, MethodType)):
         source = source.__code__
@@ -128,6 +181,7 @@ def sections(source: Source):
         code = source.codeobj
     elif not isinstance(source, Iterable):
         raise TypeError("Entrée attendue : texte de dis, bytecode brut, fonction, code ou instructions.")
-    ops = list(_read_instructions(source, code))
+    ops = _strip_pyarmor(list(_read_instructions(source, code)))
     if ops:
-        yield "", ops
+        signature = tuple(code.co_varnames[:code.co_argcount]) if code is not None else ()
+        yield "", ops, signature

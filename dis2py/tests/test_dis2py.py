@@ -128,8 +128,8 @@ class TranslationTests(unittest.TestCase):
         text = capture("def double(x): return x * 2\nprint(double(4))")
         result = to_pseudocode(text)
         self.assertIn("print(double(4))", result)
-        self.assertIn("# <code object double", result)
-        self.assertTrue(result.endswith("return x * 2"))
+        self.assertIn("def double():", result)
+        self.assertIn("    return x * 2", result)
 
     def test_caches(self):
         def example(x):
@@ -226,8 +226,9 @@ class MarshalTests(unittest.TestCase):
         for data in (marshal.dumps(code), bytearray(marshal.dumps(code))):
             result = to_pseudocode(data, strict=True)
             self.assertIn("# <module>\nimport time", result)
-            self.assertIn("# calculate\nreturn left + right * 2", result)
-            self.assertIn("# main\nfor i in range(3):\n    print(calculate(i, 7))", result)
+            self.assertIn("def calculate(left, right):\n    return left + right * 2", result)
+            self.assertIn("def main():\n    for i in range(3):\n"
+                          "        print(calculate(i, 7))\n    return None", result)
 
     def test_extended_record(self):
         data = bytearray(marshal.dumps(compile("value = 42", "<test>", "exec")))
